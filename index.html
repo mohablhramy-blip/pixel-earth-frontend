@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🌍 Pixel Earth - Draw the World</title>
+    
+    <!-- Telegram Web App -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    
+    <!-- Leaflet Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <style>
+        :root {
+            --sky-blue: #87CEEB;
+            --deep-sky: #00BFFF;
+            --steel-blue: #4682B4;
+            --dark-bg: #1A1A2E;
+            --gold: #FFD700;
+            --white: #FFFFFF;
+            --green: #2ecc71;
+            --red: #e74c3c;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--dark-bg);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            touch-action: manipulation;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #map {
+            height: 100vh;
+            width: 100vw;
+            z-index: 1;
+        }
+
+        /* Top Bar */
+        #topBar {
+            position: fixed;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            background: rgba(26, 26, 46, 0.95);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 2px solid var(--sky-blue);
+            border-radius: 25px;
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            box-shadow: 0 8px 32px rgba(135, 206, 235, 0.3);
+        }
+
+        #topBar .logo {
+            font-size: 18px;
+            font-weight: bold;
+            color: var(--sky-blue);
+            white-space: nowrap;
+        }
+
+        #topBar .pixel-count {
+            background: rgba(135, 206, 235, 0.2);
+            color: var(--white);
+            padding: 6px 12px;
+            border-radius: 15px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        /* Drawing Bar */
+        #drawBar {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            background: rgba(26, 26, 46, 0.95);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 2px solid var(--sky-blue);
+            border-radius: 25px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            min-width: 320px;
+            max-width: 95vw;
+            box-shadow: 0 8px 32px rgba(135, 206, 235, 0.3);
+        }
+
+        #colorPalette {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .color-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            border: 3px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+
+        .color-btn.active {
+            border-color: var(--white);
+            box-shadow: 0 0 20px currentColor;
+            transform: scale(1.25);
+        }
+
+        #infoRow {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: var(--white);
+            font-weight: bold;
+            font-size: 15px;
+        }
+
+        #actionButtons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 15px;
+            font-weight: bold;
+            font-size: 15px;
+            cursor: pointer;
+            flex: 1;
+            transition: all 0.2s;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .btn-finish {
+            background: var(--green);
+            color: var(--white);
+            flex: 2;
+        }
+
+        .btn-cancel {
+            background: rgba(255,255,255,0.1);
+            color: var(--white);
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+
+        .btn-undo {
+            background: var(--sky-blue);
+            color: var(--dark-bg);
+        }
+
+        /* Toast */
+        #toast {
+            position: fixed;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2000;
+            background: rgba(0,0,0,0.9);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 14px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+
+        #toast.show {
+            opacity: 1;
+        }
+
+        /* Modal */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8);
+            z-index: 3000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal {
+            background: #1a1a2e;
+            border: 2px solid var(--sky-blue);
+            border-radius: 25px;
+            padding: 25px;
+            max-width: 350px;
+            width: 90%;
+            text-align: center;
+            color: white;
+        }
+
+        .modal h2 {
+            color: var(--sky-blue);
+            margin-bottom: 15px;
+        }
+
+        .modal .total {
+            font-size: 32px;
+            color: var(--gold);
+            font-weight: bold;
+            margin: 15px 0;
+        }
+
+        .modal .btn {
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Top Bar -->
+    <div id="topBar">
+        <span class="logo">🌍 Pixel Earth</span>
+        <span class="pixel-count" id="pixelCounter">0 pixels</span>
+    </div>
+
+    <!-- Map -->
+    <div id="map"></div>
+
+    <!-- Toast -->
+    <div id="toast"></div>
+
+    <!-- Drawing Controls -->
+    <div id="drawBar">
+        <div id="colorPalette">
+            <button class="color-btn active" style="background:#FF0000" data-color="#FF0000"></button>
+            <button class="color-btn" style="background:#FFD700" data-color="#FFD700"></button>
+            <button class="color-btn" style="background:#00FF00" data-color="#00FF00"></button>
+            <button class="color-btn" style="background:#0088FF" data-color="#0088FF"></button>
+            <button class="color-btn" style="background:#8B00FF" data-color="#8B00FF"></button>
+            <button class="color-btn" style="background:#FF69B4" data-color="#FF69B4"></button>
+            <button class="color-btn" style="background:#FF8C00" data-color="#FF8C00"></button>
+            <button class="color-btn" style="background:#FFFFFF" data-color="#FFFFFF"></button>
+            <button class="color-btn" style="background:#000000" data-color="#000000"></button>
+        </div>
+        <div id="infoRow">
+            <span id="costDisplay">Cost: 0 ⭐</span>
+            <span id="modeDisplay">🖌️ Drawing Mode</span>
+        </div>
+        <div id="actionButtons">
+            <button class="btn btn-undo" onclick="undoLast()">↩ Undo</button>
+            <button class="btn btn-cancel" onclick="cancelAll()">Clear</button>
+            <button class="btn btn-finish" onclick="finishDrawing()">✅ Done</button>
+        </div>
+    </div>
+
+    <!-- Invoice Modal -->
+    <div class="modal-overlay" id="invoiceModal">
+        <div class="modal">
+            <h2>🧾 Your Invoice</h2>
+            <p>You drew:</p>
+            <div class="total" id="invoiceTotal">0 ⭐</div>
+            <p>1 Pixel = 1 Telegram Star</p>
+            <button class="btn btn-finish" onclick="payInvoice()">✅ Pay & Claim</button>
+            <button class="btn btn-cancel" onclick="cancelInvoice()">❌ Cancel & Free Pixels</button>
+        </div>
+    </div>
+
+    <script>
+        // ==================== INITIALIZATION ====================
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
+
+        const API_URL = 'https://pixel-earth-backend.onrender.com';
+        
+        // ==================== MAP SETUP ====================
+        const map = L.map('map', {
+            center: [25, 0],
+            zoom: 3,
+            minZoom: 2,
+            maxZoom: 10,
+            zoomControl: false,
+            attributionControl: false
+        });
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            maxZoom: 10
+        }).addTo(map);
+
+        // ==================== GAME STATE ====================
+        let selectedColor = '#FF0000';
+        let drawnPixels = [];
+        let pixelCount = 0;
+        let isDrawing = true;
+        let currentSessionId = null;
+
+        // ==================== COLOR SELECTION ====================
+        document.querySelectorAll('.color-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                selectedColor = btn.dataset.color;
+            });
+        });
+
+        // ==================== DRAWING ====================
+        function addPixel(latlng) {
+            if (!isDrawing) return;
+            
+            const x = Math.floor((latlng.lng + 180) * 100);
+            const y = Math.floor((90 - latlng.lat) * 100);
+            
+            drawnPixels.push({
+                x: x,
+                y: y,
+                color: selectedColor,
+                zoom: map.getZoom(),
+                lat: latlng.lat,
+                lng: latlng.lng
+            });
+            
+            pixelCount++;
+            updateUI();
+            drawPixelOnMap(latlng.lat, latlng.lng, selectedColor);
+        }
+
+        function drawPixelOnMap(lat, lng, color) {
+            const pixelSize = Math.max(8, 20 - map.getZoom());
+            const marker = L.circleMarker([lat, lng], {
+                radius: pixelSize,
+                fillColor: color,
+                color: color,
+                weight: 0,
+                fillOpacity: 0.8
+            }).addTo(map);
+            
+            setTimeout(() => {
+                if (marker) marker.setStyle({ fillOpacity: 0.6, radius: pixelSize - 2 });
+            }, 5000);
+        }
+
+        // Tap on map to draw
+        map.on('click', (e) => {
+            addPixel(e.latlng);
+            showToast('+1 pixel');
+        });
+
+        // ==================== UI UPDATES ====================
+        function updateUI() {
+            document.getElementById('pixelCounter').textContent = pixelCount + ' pixels';
+            document.getElementById('costDisplay').textContent = 'Cost: ' + pixelCount + ' ⭐';
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 1000);
+        }
+
+        // ==================== ACTIONS ====================
+        function undoLast() {
+            if (pixelCount === 0) return;
+            drawnPixels.pop();
+            pixelCount--;
+            updateUI();
+            showToast('Undo ↩');
+        }
+
+        function cancelAll() {
+            if (pixelCount === 0) return;
+            drawnPixels = [];
+            pixelCount = 0;
+            updateUI();
+            showToast('All cleared 🆓');
+        }
+
+        function finishDrawing() {
+            if (pixelCount === 0) {
+                showToast('Draw something first! 🎨');
+                return;
+            }
+            
+            document.getElementById('invoiceTotal').textContent = pixelCount + ' ⭐';
+            document.getElementById('invoiceModal').classList.add('active');
+            isDrawing = false;
+        }
+
+        async function payInvoice() {
+            try {
+                // Call Telegram payment
+                tg.openInvoice({
+                    title: 'Pixel Earth Claim',
+                    description: 'Claim ' + pixelCount + ' pixels',
+                    currency: 'XTR',
+                    prices: [{ label: pixelCount + ' Pixels', amount: pixelCount }],
+                    payload: JSON.stringify({
+                        pixels: drawnPixels,
+                        user_id: tg.initDataUnsafe.user?.id || 'demo'
+                    })
+                }, (status) => {
+                    if (status === 'paid') {
+                        savePixelsToServer();
+                        showToast('✅ Payment successful! Pixels claimed!');
+                        document.getElementById('invoiceModal').classList.remove('active');
+                        resetDrawing();
+                    }
+                });
+            } catch (e) {
+                // Demo mode
+                showToast('✅ Demo: Pixels claimed! (Real payment on Telegram)');
+                document.getElementById('invoiceModal').classList.remove('active');
+                resetDrawing();
+            }
+        }
+
+        async function cancelInvoice() {
+            drawnPixels = [];
+            pixelCount = 0;
+            updateUI();
+            document.getElementById('invoiceModal').classList.remove('active');
+            showToast('Cancelled — Pixels freed 🆓');
+            resetDrawing();
+        }
+
+        function resetDrawing() {
+            drawnPixels = [];
+            pixelCount = 0;
+            isDrawing = true;
+            updateUI();
+            // Reload map to clear demo pixels
+            // In production, only show owned pixels from server
+        }
+
+        async function savePixelsToServer() {
+            try {
+                await fetch(API_URL + '/api/pixels/claim', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        user_id: tg.initDataUnsafe.user?.id || 'demo',
+                        pixels: drawnPixels
+                    })
+                });
+            } catch (e) {
+                console.log('Server save will work after deployment');
+            }
+        }
+
+        // ==================== INIT ====================
+        updateUI();
+        showToast('🌍 Tap the map to start drawing!');
+    </script>
+</body>
+  </html>
